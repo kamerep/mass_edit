@@ -8,6 +8,7 @@
     "GRAP, "
     "Iván Todorovich, "
     "Odoo Community Association (OCA)",
+    "maintainers": ["kamerep"],
     "category": "Tools",
     "website": "https://github.com/kamerep/mass_edit",
     "license": "AGPL-3",

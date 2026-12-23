@@ -1,3 +1,8 @@
+This is an upgrade to Odoo 19 of an existing module, created by the authors listed
+below and published by the Odoo Community Association (OCA) in
+`OCA/server-ux <https://github.com/OCA/server-ux/tree/16.0/server_action_mass_edit>`_.
+It is not an official OCA release.
+
 This module provides the following features:
 
 * You can add, update or remove the values of more than one records on the fly at the same time.

@@ -1,6 +1,6 @@
 # Mass Edit for Odoo 19
 
-Edit many records at once, on any Odoo model, from the *Actions* menu. This repository holds the `server_action_mass_edit` module, ported to Odoo 19 from [OCA/server-ux](https://github.com/OCA/server-ux/tree/16.0/server_action_mass_edit).
+Edit many records at once, on any Odoo model, from the *Actions* menu. > **This is an upgrade of an existing module, not an original work.** `server_action_mass_edit` was created by its authors and the Odoo Community Association (OCA), and is published in [OCA/server-ux](https://github.com/OCA/server-ux/tree/16.0/server_action_mass_edit). This repository showcases its port from Odoo 16 to Odoo 19. It is not an official OCA release.
 
 ![Mass edit wizard](server_action_mass_edit/static/description/mass_editing-wizard_form.png)
 
@@ -41,6 +41,20 @@ Use a test database with `server_action_mass_edit`, `base_automation` and `conta
 | 08, 09 | A field missing from the action is refused and nothing is written |
 | 10, 11 | An unknown contact or webhook is refused |
 
+## Credits
+
+All credit for the module goes to its original authors:
+
+- Serpent Consulting Services Pvt. Ltd.
+- [Tecnativa](https://www.tecnativa.com)
+- [GRAP](http://www.grap.coop)
+- Iván Todorovich
+- [Odoo Community Association (OCA)](https://odoo-community.org)
+
+The individual contributors are listed in the [module documentation](server_action_mass_edit/README.rst#contributors).
+
+[@kamerep](https://github.com/kamerep) only maintains this Odoo 19 port: the upgrade, two safety checks for webhooks, and the Bruno and Runbot tests.
+
 ## License
 
-[AGPL-3.0 or later](http://www.gnu.org/licenses/agpl-3.0-standalone.html). Authors and contributors are listed in the module documentation.
+[AGPL-3.0 or later](http://www.gnu.org/licenses/agpl-3.0-standalone.html), the license of the original module.
