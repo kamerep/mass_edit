@@ -5,10 +5,12 @@
 
 from ast import literal_eval
 
-import psycopg2
+from lxml import etree
 
+from odoo import Command
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import Form, common, new_test_user
+from odoo.tools.convert import convert_file
 from odoo.tools.misc import mute_logger
 
 from odoo.addons.base.models.ir_actions import IrActionsServer
@@ -25,11 +27,24 @@ def fake_onchange_model_id(self):
 
 @common.tagged("-at_install", "post_install")
 class TestMassEditing(common.TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if not cls.env.ref("server_action_mass_edit.mass_editing_user", False):
+            # Database without demo data
+            convert_file(
+                cls.env,
+                "server_action_mass_edit",
+                "demo/mass_editing.xml",
+                {},
+                mode="init",
+            )
+
     def setUp(self):
         super().setUp()
 
         self.MassEditingWizard = self.env["mass.editing.wizard"]
-        self.ResPartnerTitle = self.env["res.partner.title"]
+        self.ResPartnerIndustry = self.env["res.partner.industry"]
         self.ResPartner = self.env["res.partner"]
         self.ResLang = self.env["res.lang"]
         self.IrActionsActWindow = self.env["ir.actions.act_window"]
@@ -40,11 +55,11 @@ class TestMassEditing(common.TransactionCase):
         self.mass_editing_partner = self.env.ref(
             "server_action_mass_edit.mass_editing_partner"
         )
-        self.mass_editing_partner_title = self.env.ref(
-            "server_action_mass_edit.mass_editing_partner_title"
+        self.mass_editing_partner_industry = self.env.ref(
+            "server_action_mass_edit.mass_editing_partner_industry"
         )
         user_admin = self.env.ref("base.user_admin")
-        user_demo = self.env.ref("base.user_demo")
+        user_demo = self.env.ref("base.user_demo", False) or user_admin
         self.users = self.env["res.users"].search(
             [("id", "not in", (user_admin.id, user_demo.id))]
         )
@@ -53,22 +68,22 @@ class TestMassEditing(common.TransactionCase):
             login="test-mass_editing-user",
             groups="base.group_system",
         )
-        self.partner_title = self._create_partner_title()
+        self.partner_industry = self._create_partner_industry()
         self.invoice_partner = self._create_invoice_partner()
 
-    def _create_partner_title(self):
-        """Create a Partner Title."""
+    def _create_partner_industry(self):
+        """Create a Partner Industry."""
         # Loads German to work with translations
         self.ResLang._activate_lang("de_DE")
-        # Creating the title in English
-        partner_title = self.ResPartnerTitle.create(
-            {"name": "Ambassador", "shortcut": "Amb."}
+        # Creating the industry in English
+        partner_industry = self.ResPartnerIndustry.create(
+            {"name": "Ambassador", "full_name": "Amb."}
         )
         # Adding translated terms
-        partner_title.with_context(lang="de_DE").write(
-            {"name": "Botschafter", "shortcut": "Bots."}
+        partner_industry.with_context(lang="de_DE").write(
+            {"name": "Botschafter", "full_name": "Bots."}
         )
-        return partner_title
+        return partner_industry
 
     def _create_invoice_partner(self):
         invoice_partner = self.ResPartner.create(
@@ -155,7 +170,7 @@ class TestMassEditing(common.TransactionCase):
         arch = result.get("arch", "")
         self.assertTrue(
             "selection__email" not in arch,
-            "Fields view get must return architecture w/o fields" "created dynamicaly",
+            "Fields view get must return architecture w/o fieldscreated dynamicaly",
         )
 
         result = self.MassEditingWizard.with_context(
@@ -165,27 +180,106 @@ class TestMassEditing(common.TransactionCase):
         arch = result.get("arch", "")
         self.assertTrue(
             "selection__email" in arch,
-            "Fields view get must return architecture with fields" "created dynamicaly",
+            "Fields view get must return architecture with fieldscreated dynamicaly",
         )
 
-        # test the code path where we extract an embedded tree for o2m fields
-        self.env["ir.ui.view"].search(
-            [
-                ("model", "in", ("res.partner.bank", "res.partner", "res.users")),
-                ("id", "!=", self.env.ref("base.res_partner_view_form_private").id),
-            ]
-        ).unlink()
-        self.env.ref("base.res_partner_view_form_private").model = "res.users"
-        result = self.MassEditingWizard.with_context(
-            server_action_id=self.mass_editing_user.id,
-            active_ids=[],
-        ).get_view()
-        arch = result.get("arch", "")
-        self.assertIn(
-            "<tree editable=",
-            arch,
-            "Fields view get must return architecture with embedded tree",
+    def test_get_view_embedded_list(self):
+        """The one2many list comes from the comodel, or from the model form"""
+        wizard = self.MassEditingWizard.with_context(
+            server_action_id=self.mass_editing_user.id
         )
+        arch = etree.fromstring(wizard.get_view()["arch"])
+        self.assertTrue(arch.xpath("//field[@name='bank_ids']/list"))
+        # The inverse field is set by the wizard, it must not be asked for
+        inverse_nodes = arch.xpath(
+            "//field[@name='bank_ids']/form//field[@name='partner_id']"
+        )
+        self.assertEqual([n.get("invisible") for n in inverse_nodes], ["True"])
+        # Without a list view on the comodel, use the one embedded in the form
+        self.env["ir.ui.view"].search([("model", "=", "res.partner.bank")]).unlink()
+        self.env["ir.ui.view"].create(
+            {
+                "name": "Test user form",
+                "model": "res.users",
+                "priority": 0,
+                "arch": """<form><field name="bank_ids">
+                    <list editable="top"><field name="acc_number"/></list>
+                </field></form>""",
+            }
+        )
+        arch = etree.fromstring(wizard.get_view()["arch"])
+        self.assertTrue(arch.xpath("//field[@name='bank_ids']/list[@editable='top']"))
+
+    def _get_action_context(self, server_action, records):
+        action = server_action.with_context(
+            active_model=records._name, active_ids=records.ids
+        ).run()
+        return literal_eval(action["context"])
+
+    def test_web_client_get_views(self):
+        """The web client only sends the lang and *_view_ref context keys"""
+        context = self._get_action_context(self.mass_editing_user, self.user)
+        view_context = {k: v for k, v in context.items() if k.endswith("_view_ref")}
+        result = self.MassEditingWizard.with_context(**view_context).get_views(
+            [(False, "form")]
+        )
+        self.assertIn("selection__email", result["views"]["form"]["arch"])
+        wizard_fields = result["models"]["mass.editing.wizard"]["fields"]
+        self.assertEqual(wizard_fields["email"]["type"], "char")
+        self.assertIn("acc_number", result["models"]["res.partner.bank"]["fields"])
+        # Changing the lines must change the key of the web client cache
+        self.mass_editing_user.mass_edit_line_ids[0].unlink()
+        new_context = self._get_action_context(self.mass_editing_user, self.user)
+        self.assertNotEqual(
+            new_context["mass_edit_view_ref"], context["mass_edit_view_ref"]
+        )
+
+    def test_web_client_apply(self):
+        """Fill in the wizard the way the web client does"""
+        tags = self.env["res.partner.category"].create(
+            [{"name": "Old"}, {"name": "New"}]
+        )
+        self.user.category_id = tags[0]
+        context = self._get_action_context(self.mass_editing_user, self.user)
+        wizard = self.MassEditingWizard.with_context(**context)
+        spec = {
+            name: {} for name in ("message", "selection__email", "email", "category_id")
+        }
+        values = wizard.onchange({}, [], spec)["value"]
+        self.assertEqual(values["selection__email"], "ignore")
+        self.assertEqual(values["category_id"], [])
+        self.assertEqual(wizard.onchange(values, ["selection__email"], spec), {})
+        values.update(
+            {
+                "selection__email": "set",
+                "email": "form@example.com",
+                "selection__category_id": "set",
+                "category_id": [Command.link(tags[1].id)],
+            }
+        )
+        result = wizard.web_save(values, spec)
+        self.assertEqual(result[0]["category_id"], [])
+        self.assertEqual(self.user.email, "form@example.com")
+        self.assertEqual(self.user.category_id, tags[1])
+
+    def test_m2m_link_commands(self):
+        """The web client sends LINK commands rather than SET ones"""
+        tags = self.env["res.partner.category"].create(
+            [{"name": "A"}, {"name": "B"}, {"name": "C"}]
+        )
+        self.user.category_id = tags[0]
+        for operation, commands, expected in (
+            ("add", [Command.link(tags[1].id)], tags[0] + tags[1]),
+            ("remove_m2m", [Command.link(tags[0].id)], tags[1]),
+            ("set", [Command.link(tags[2].id)], tags[2]),
+            ("add", [], tags[2]),
+            ("remove_m2m", [], tags.browse()),
+        ):
+            vals = {"selection__category_id": operation, "category_id": commands}
+            self._create_wizard_and_apply_values(
+                self.mass_editing_user, self.user, vals
+            )
+            self.assertEqual(self.user.category_id, expected, operation)
 
     def test_wzd_clean_check_company_field_domain(self):
         """
@@ -259,30 +353,30 @@ class TestMassEditing(common.TransactionCase):
             "selection__email" not in result,
         )
 
-    def test_mass_edit_partner_title(self):
+    def test_mass_edit_partner_industry(self):
         """Test Case for MASS EDITING which will check if translation
-        was loaded for new partner title, and if they are removed
-        as well as the value for the abbreviation for the partner title."""
+        was loaded for new partner industry, and if they are removed
+        as well as the value for the full name for the partner industry."""
         self.assertEqual(
-            self.partner_title.with_context(lang="de_DE").shortcut,
+            self.partner_industry.with_context(lang="de_DE").full_name,
             "Bots.",
-            "Translation for Partner Title's Abbreviation " "was not loaded properly.",
+            "Translation for Partner Industry's Full Name was not loaded properly.",
         )
-        # Removing partner title with mass edit action
-        vals = {"selection__shortcut": "remove"}
+        # Removing partner industry with mass edit action
+        vals = {"selection__full_name": "remove"}
         self._create_wizard_and_apply_values(
-            self.mass_editing_partner_title, self.partner_title, vals
+            self.mass_editing_partner_industry, self.partner_industry, vals
         )
         self.assertEqual(
-            self.partner_title.shortcut,
+            self.partner_industry.full_name,
             False,
-            "Partner Title's Abbreviation should be removed.",
+            "Partner Industry's Full Name should be removed.",
         )
         # Checking if translations were also removed
         self.assertEqual(
-            self.partner_title.with_context(lang="de_DE").shortcut,
+            self.partner_industry.with_context(lang="de_DE").full_name,
             False,
-            "Translation for Partner Title's Abbreviation " "was not removed properly.",
+            "Translation for Partner Industry's Full Name was not removed properly.",
         )
 
     def test_mass_edit_email(self):
@@ -337,8 +431,11 @@ class TestMassEditing(common.TransactionCase):
             self.user.category_id, False, "User's category should be removed."
         )
         # Add m2m categories
-        dist_categ_id = self.env.ref("base.res_partner_category_14").id
-        vend_categ_id = self.env.ref("base.res_partner_category_0").id
+        dist_categ_id, vend_categ_id = (
+            self.env["res.partner.category"]
+            .create([{"name": "Distributor"}, {"name": "Vendor"}])
+            .ids
+        )
         vals = {
             "selection__category_id": "add",
             "category_id": [[6, 0, [dist_categ_id, vend_categ_id]]],
@@ -399,7 +496,7 @@ class TestMassEditing(common.TransactionCase):
         mass_edit_line_form.field_id = self.env.ref("base.field_res_company__logo")
         self.assertEqual(mass_edit_line_form.widget_option, "image")
         # binary
-        mass_edit_line_form.field_id = self.env.ref("base.field_res_company__favicon")
+        mass_edit_line_form.field_id = self.env.ref("base.field_ir_attachment__datas")
         self.assertEqual(mass_edit_line_form.widget_option, False)
 
         mass_edit_line_form.field_id = self.env.ref("base.field_res_users__country_id")
@@ -422,6 +519,27 @@ class TestMassEditing(common.TransactionCase):
             None,
         )
 
+    def test_only_configured_fields(self):
+        """Fields missing from the action lines can't be written"""
+        partner = self.invoice_partner
+        vals = {"selection__email": "set", "email": "injected@example.com"}
+        with self.assertRaisesRegex(UserError, "can't be edited.*email"):
+            self._create_wizard_and_apply_values(
+                self.mass_editing_partner, partner, vals
+            )
+        self.assertFalse(partner.email)
+        # Fields left untouched are ignored
+        vals["selection__email"] = "ignore"
+        self._create_wizard_and_apply_values(self.mass_editing_partner, partner, vals)
+        self.assertFalse(partner.email)
+
+    def test_background_usage_warning(self):
+        """The wizard can't be opened in the background"""
+        action = self.mass_editing_partner
+        self.assertFalse(action.warning)
+        action.usage = "ir_cron"
+        self.assertIn("open a wizard", action.warning)
+
     def test_mass_edit_partner_user_error(self):
         vals = {
             "selection__parent_id": "set",
@@ -432,12 +550,10 @@ class TestMassEditing(common.TransactionCase):
             active_model=self.invoice_partner._name,
             active_ids=self.invoice_partner.ids,
         ).run()
-        try:
+        with self.assertRaisesRegex(UserError, "Failed to process the Contact"):
             self.env[action["res_model"]].with_context(
                 **literal_eval(action["context"]),
             ).create(vals)
-        except Exception as e:
-            self.assertEqual(type(e), UserError)
 
     def test_mass_edit_partner_sql_error(self):
         vals = {
@@ -450,8 +566,10 @@ class TestMassEditing(common.TransactionCase):
             active_model=self.invoice_partner._name,
             active_ids=self.invoice_partner.ids,
         ).run()
-        with self.assertRaises(psycopg2.IntegrityError):
-            with mute_logger("odoo.sql_db"), self.cr.savepoint():
-                self.env[action["res_model"]].with_context(
-                    **literal_eval(action["context"]),
-                ).create(vals)
+        with (
+            self.assertRaisesRegex(UserError, "Failed to process the Contact"),
+            mute_logger("odoo.sql_db"),
+        ):
+            self.env[action["res_model"]].with_context(
+                **literal_eval(action["context"]),
+            ).create(vals)

@@ -1,0 +1,31 @@
+meta {
+  name: Refuse an unknown contact
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{base_url}}/web/hook/{{hook_id}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ids": [999999999],
+    "values": {
+      "selection__phone": "remove"
+    }
+  }
+}
+
+tests {
+  test("answers 500 error", function () {
+    expect(res.getStatus()).to.equal(500);
+    expect(res.getBody().status).to.equal("error");
+  });
+}
+
+docs {
+  No record matches the payload.
+}

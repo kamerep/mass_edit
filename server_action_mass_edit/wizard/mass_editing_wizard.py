@@ -2,33 +2,19 @@
 # Copyright (C) 2020 Iván Todorovich (https://twitter.com/ivantodorovich)
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
-import json
-import logging
+from copy import deepcopy
 
 from lxml import etree
 from psycopg2 import IntegrityError
 
-from odoo import _, api, fields, models
-from odoo.exceptions import (
-    AccessDenied,
-    AccessError,
-    MissingError,
-    UserError,
-    ValidationError,
-)
-
-from odoo.addons.base.models.ir_ui_view import (
-    transfer_modifiers_to_node,
-    transfer_node_to_modifiers,
-)
+from odoo import Command, api, fields, models
+from odoo.exceptions import UserError
 
 
 class MassEditingWizard(models.TransientModel):
     _name = "mass.editing.wizard"
     _description = "Wizard for mass edition"
 
-    selected_item_qty = fields.Integer(readonly=True)
-    remaining_item_qty = fields.Integer(readonly=True)
     operation_description_info = fields.Text(readonly=True)
     operation_description_warning = fields.Text(readonly=True)
     operation_description_danger = fields.Text(readonly=True)
@@ -41,74 +27,83 @@ class MassEditingWizard(models.TransientModel):
     )
 
     @api.model
-    def default_get(self, fields, active_ids=None):
+    def _get_mass_edit_action(self):
+        """Return the (sudoed) server action being run, if any.
+
+        When loading views, the web client drops every context key but `lang` and
+        the `*_view_ref` ones, so the action is also found through such a key.
+        """
+        action_id = self.env.context.get("server_action_id")
+        if not action_id:
+            view_ref = self.env.context.get("mass_edit_view_ref") or ""
+            action_id = view_ref.split(",")[0]
+        ServerAction = self.env["ir.actions.server"].sudo()
+        return ServerAction.browse(int(action_id or 0) or []).exists()
+
+    @api.model
+    def default_get(self, fields):
         res = super().default_get(fields)
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
+        server_action = self._get_mass_edit_action()
         # Compute items quantity
         # Compatibility with server_actions_domain
-        active_ids = self.env.context.get("active_ids")
+        active_ids = self.env.context.get("active_ids") or []
         original_active_ids = self.env.context.get("original_active_ids", active_ids)
         # Compute operation messages
         operation_description_info = False
         operation_description_warning = False
         operation_description_danger = False
         if len(active_ids) == len(original_active_ids):
-            operation_description_info = _(
-                "The treatment will be processed on the %(amount)d selected record(s)."
-            ) % {
-                "amount": len(active_ids),
-            }
+            operation_description_info = self.env._(
+                "The treatment will be processed on the %(amount)d selected record(s).",
+                amount=len(active_ids),
+            )
         elif len(original_active_ids):
-            operation_description_warning = _(
+            operation_description_warning = self.env._(
                 "You have selected %(origin_amount)d record(s) that can not be processed.\n"
-                "Only %(amount)d record(s) will be processed."
-            ) % {
-                "origin_amount": len(original_active_ids) - len(active_ids),
-                "amount": len(active_ids),
-            }
+                "Only %(amount)d record(s) will be processed.",
+                origin_amount=len(original_active_ids) - len(active_ids),
+                amount=len(active_ids),
+            )
         else:
-            operation_description_danger = _(
-                "None of the %(amount)d record(s) you have selected can be processed."
-            ) % {
-                "amount": len(active_ids),
-            }
+            operation_description_danger = self.env._(
+                "None of the %(amount)d record(s) you have selected can be processed.",
+                amount=len(active_ids),
+            )
         # Set values
         res.update(
             {
-                "selected_item_qty": len(active_ids),
-                "remaining_item_qty": len(original_active_ids),
                 "operation_description_info": operation_description_info,
                 "operation_description_warning": operation_description_warning,
                 "operation_description_danger": operation_description_danger,
                 "message": server_action.mass_edit_message,
             }
         )
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
-        if not server_action:
-            return res
-        for line in server_action.mapped("mass_edit_line_ids"):
-            field = line.field_id
-            fields.append("selection__" + field.name)
-            res["selection__" + field.name] = "ignore"
+        for line in server_action.mass_edit_line_ids:
+            res["selection__" + line.field_id.name] = "ignore"
         return res
 
-    def onchange(self, values, field_name, field_onchange):
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
+    def onchange(self, values, field_names, fields_spec):
+        """Hide the dynamic fields from the ORM, which doesn't know them"""
+        server_action = self._get_mass_edit_action()
         if not server_action:
-            return super().onchange(values, field_name, field_onchange)
-        dynamic_fields = {}
-        for line in server_action.mapped("mass_edit_line_ids"):
-            dynamic_fields["selection__" + line.field_id.name] = fields.Selection(
-                [()], default="ignore"
-            )
-        self._fields.update(dynamic_fields)
-        res = super().onchange(values, field_name, field_onchange)
-        for field in dynamic_fields:
-            self._fields.pop(field)
+            return super().onchange(values, field_names, fields_spec)
+        static_names = [name for name in field_names if name in self._fields]
+        if field_names and not static_names:
+            return {}
+        res = super().onchange(
+            {name: val for name, val in values.items() if name in self._fields},
+            static_names,
+            {name: spec for name, spec in fields_spec.items() if name in self._fields},
+        )
+        if not field_names:
+            for field in server_action.mass_edit_line_ids.field_id:
+                res["value"]["selection__" + field.name] = "ignore"
+                res["value"].setdefault(field.name, self._get_empty_value(field))
         return res
+
+    @api.model
+    def _get_empty_value(self, field):
+        return [] if field.ttype in ("one2many", "many2many") else False
 
     @api.model
     def _prepare_fields(self, line, field, field_info):
@@ -116,22 +111,22 @@ class MassEditingWizard(models.TransientModel):
         # Add "selection field (set / add / remove / remove_m2m)
         if field.ttype == "many2many":
             selection = [
-                ("ignore", _("Don't touch")),
-                ("set", _("Set")),
-                ("remove_m2m", _("Remove")),
-                ("add", _("Add")),
+                ("ignore", self.env._("Don't touch")),
+                ("set", self.env._("Set")),
+                ("remove_m2m", self.env._("Remove")),
+                ("add", self.env._("Add")),
             ]
         elif field.ttype == "one2many":
             selection = [
-                ("ignore", _("Don't touch")),
-                ("set_o2m", _("Set")),
-                ("add_o2m", _("Add")),
+                ("ignore", self.env._("Don't touch")),
+                ("set_o2m", self.env._("Set")),
+                ("add_o2m", self.env._("Add")),
             ]
         else:
             selection = [
-                ("ignore", _("Don't touch")),
-                ("set", _("Set")),
-                ("remove", _("Remove")),
+                ("ignore", self.env._("Don't touch")),
+                ("set", self.env._("Set")),
+                ("remove", self.env._("Remove")),
             ]
         result["selection__" + field.name] = {
             "type": "selection",
@@ -143,72 +138,95 @@ class MassEditingWizard(models.TransientModel):
         return result
 
     @api.model
-    def _insert_field_in_arch(self, line, field, main_xml_group):
-        etree.SubElement(
-            main_xml_group,
-            "label",
-            {
-                "for": "selection__" + field.name,
-            },
-        )
-        div = etree.SubElement(
-            main_xml_group,
-            "div",
-            {
-                "class": "d-flex",
-            },
-        )
+    def _insert_field_in_arch(self, line, field, main_xml_group, **options):
+        """Add the operation selector and the field to the wizard view.
+
+        :return: the models and fields used by the inserted nodes
+        """
+        field_element, models_info = self._get_field_node(line, field, **options)
+        if field_element is None:  # not accessible to the user
+            return {}
+        selection_name = "selection__" + field.name
+        etree.SubElement(main_xml_group, "label", {"for": selection_name})
+        div = etree.SubElement(main_xml_group, "div", {"class": "d-flex"})
         etree.SubElement(
             div,
             "field",
-            {
-                "name": "selection__" + field.name,
-                "modifiers": '{"required": true}',
-                "class": "w-25",
-            },
+            {"name": selection_name, "required": "True", "class": "w-25"},
         )
+        div.append(field_element)
+        return models_info
+
+    @api.model
+    def _get_field_node(self, line, field, **options):
+        """Process the field node as part of a form view of its own model, so that
+        subviews and access rights are handled as in any other view.
+        """
         field_vals = self._get_field_options(field)
         if line.widget_option:
             field_vals["widget"] = line.widget_option
-        field_element = etree.SubElement(div, "field", field_vals)
+        form = etree.Element("form")
+        node = etree.SubElement(form, "field", field_vals)
         if field.ttype == "one2many":
-            comodel = self.env[field.relation]
-            dummy, form_view = comodel._get_view(view_type="form")
-            dummy, tree_view = comodel._get_view(view_type="tree")
-            field_context = {}
-            if form_view:
-                field_context["form_view_ref"] = form_view.xml_id
-            if tree_view:
-                field_context["tree_view_ref"] = tree_view.xml_id
-            if field_context:
-                field_element.attrib["context"] = json.dumps(field_context)
-            else:
-                model_arch, dummy = self.env[field.model]._get_view(view_type="form")
-                embedded_tree = None
-                for node in model_arch.xpath(
-                    "//field[@name='%s'][./tree]" % field.name
-                ):
-                    embedded_tree = node.xpath("./tree")[0]
-                    break
-                if embedded_tree is not None:
-                    for node in embedded_tree.xpath("./*"):
-                        modifiers = {}
-                        transfer_node_to_modifiers(node, modifiers)
-                        transfer_modifiers_to_node(modifiers, node)
-                    field_element.insert(0, embedded_tree)
+            node.extend(self._get_one2many_subviews(field))
+        IrUiView = self.env["ir.ui.view"]
+        arch, models_info = IrUiView.postprocess_and_fields(
+            form, model=field.model, **options
+        )
+        form = IrUiView._postprocess_access_rights(etree.fromstring(arch))
+        node = form.find(f"./field[@name='{field.name}']")
+        if node is not None:
+            # Onchanges of the target model can't be run on the wizard
+            node.attrib.pop("on_change", None)
+            if field.ttype == "one2many":
+                self._hide_inverse_field(node, field)
+        return node, self._get_view_fields("form", models_info)
+
+    @api.model
+    def _get_one2many_subviews(self, field):
+        """Return the subviews to embed in the field: the form of the comodel, and
+        the list defined in the form of the model if the comodel has no list view
+        (the list of the comodel is embedded by the view postprocessing).
+        """
+        subviews = []
+        comodel = self.env[field.relation]
+        form_arch, form_view = comodel._get_view(view_type="form")
+        if form_view:
+            subviews.append(form_arch)
+        if not comodel._get_view(view_type="list")[1]:
+            model_arch, dummy = self.env[field.model]._get_view(view_type="form")
+            embedded_list = model_arch.find(f".//field[@name='{field.name}']/list")
+            if embedded_list is not None:
+                subviews.append(deepcopy(embedded_list))
+        return subviews
+
+    @api.model
+    def _hide_inverse_field(self, node, field):
+        """The inverse field, often required, is set when writing on the records"""
+        inverse_name = getattr(
+            self.env[field.model]._fields[field.name].base_field, "inverse_name", None
+        )
+        for inverse_node in node.xpath(
+            "./*//field[@name=$name][count(ancestor::field)=1]", name=inverse_name or ""
+        ):
+            attribute = (
+                "column_invisible"
+                if inverse_node.getparent().tag == "list"
+                else "invisible"
+            )
+            inverse_node.set(attribute, "True")
+            inverse_node.set("required", "False")
 
     def _get_field_options(self, field):
         return {
             "name": field.name,
-            "modifiers": '{"invisible": [["selection__%s", "in", ["ignore", "remove"]]]}'
-            % field.name,
+            "invisible": f"selection__{field.name} in ['ignore', 'remove']",
             "class": "w-75",
         }
 
     @api.model
     def get_view(self, view_id=None, view_type="form", **options):
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
+        server_action = self._get_mass_edit_action()
         if not server_action:
             return super().get_view(view_id, view_type, **options)
         # Clean form_view_ref to avoid use that instead of this model view
@@ -217,28 +235,33 @@ class MassEditingWizard(models.TransientModel):
         result = super().get_view(view_id, view_type, **options)
         arch = etree.fromstring(result["arch"])
         main_xml_group = arch.find('.//group[@name="group_field_list"]')
-        for line in server_action.mapped("mass_edit_line_ids"):
-            self._insert_field_in_arch(line, line.field_id, main_xml_group)
-            if line.field_id.ttype == "one2many":
-                comodel = self.env[line.field_id.relation]
-                result["models"] = dict(
-                    result["models"], **{comodel._name: tuple(comodel.fields_get())}
-                )
+        if main_xml_group is None:
+            return result
+        view_models = {name: set(names) for name, names in result["models"].items()}
+        for line in server_action.mass_edit_line_ids:
+            models_info = self._insert_field_in_arch(
+                line, line.field_id, main_xml_group, **options
+            )
+            for name, names in models_info.items():
+                view_models.setdefault(name, set()).update(names)
+        result["models"] = {name: tuple(names) for name, names in view_models.items()}
         result["arch"] = etree.tostring(arch, encoding="unicode")
         return result
 
     @api.model
     def fields_get(self, allfields=None, attributes=None):
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
-        if not server_action:
-            return super().fields_get(allfields, attributes)
         res = super().fields_get(allfields, attributes)
-        fields_info = self.env[server_action.model_id.model].fields_get()
-        for line in server_action.mapped("mass_edit_line_ids"):
+        server_action = self._get_mass_edit_action()
+        if not server_action:
+            return res
+        TargetModel = self.env[server_action.model_id.model]
+        fields_info = TargetModel.fields_get()
+        for line in server_action.mass_edit_line_ids:
             field = line.field_id
+            if field.name not in fields_info:  # not accessible to the user
+                continue
             field_info = self._clean_check_company_field_domain(
-                self.env[server_action.model_id.model], field, fields_info[field.name]
+                TargetModel, field, fields_info[field.name]
             )
             field_info["relation_field"] = False
             if not line.apply_domain and "domain" in field_info:
@@ -260,104 +283,124 @@ class MassEditingWizard(models.TransientModel):
         field_info["domain"] = "[]"
         return field_info
 
+    @api.model
+    def _get_m2m_ids(self, commands):
+        """Return the ids of the records selected through x2many commands"""
+        ids = []
+        for command in commands:
+            if command[0] == Command.SET:
+                ids += command[2]
+            elif command[0] == Command.LINK:
+                ids.append(command[1])
+        return ids
+
+    @api.model
+    def _prepare_write_values(self, vals):
+        """Convert the wizard values to the values to write on the records"""
+        values = {}
+        for key, operation in vals.items():
+            if not key.startswith("selection__"):
+                continue
+            name = key.split("__", 1)[1]
+            value = vals.get(name, False)
+            if operation == "set":
+                if isinstance(value, list | tuple):
+                    # The web client sends LINK commands, which only add records
+                    value = [Command.clear(), *value]
+                values[name] = value
+            elif operation == "add_o2m":
+                values[name] = value or []
+            elif operation == "set_o2m":
+                values[name] = [Command.clear(), *(value or [])]
+            elif operation == "remove":
+                values[name] = False
+            elif operation == "remove_m2m":
+                ids = self._get_m2m_ids(value or [])
+                values[name] = [Command.unlink(id_) for id_ in ids] or [Command.clear()]
+            elif operation == "add":
+                ids = self._get_m2m_ids(value or [])
+                values[name] = [Command.link(id_) for id_ in ids] + [
+                    command
+                    for command in value or []
+                    if command[0] in (Command.CREATE, Command.UPDATE)
+                ]
+        return values
+
     @api.model_create_multi
-    def create(self, vals_list):  # noqa: C901
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
+    def create(self, vals_list):
+        server_action = self._get_mass_edit_action()
         active_ids = self.env.context.get("active_ids", [])
         if server_action and active_ids:
             TargetModel = self.env[server_action.model_id.model]
+            target_records = TargetModel.browse(active_ids).with_context(mass_edit=True)
             for vals in vals_list:
-                write_record_by_record = vals.pop("write_record_by_record", False)
-                logging.warning("write_record_by_record: %s", write_record_by_record)
-                values = {}
-                for key, val in vals.items():
-                    if key.startswith("selection_"):
-                        split_key = key.split("__", 1)[1]
-                        if val == "set" or val == "add_o2m":
-                            values.update({split_key: vals.get(split_key, False)})
-
-                        elif val == "set_o2m":
-                            values.update(
-                                {split_key: [(6, 0, [])] + vals.get(split_key, [])}
-                            )
-
-                        elif val == "remove":
-                            values.update({split_key: False})
-
-                        elif val == "remove_m2m":
-                            m2m_list = []
-                            if vals.get(split_key):
-                                for m2m_id in vals.get(split_key)[0][2]:
-                                    m2m_list.append((3, m2m_id))
-                            if m2m_list:
-                                values.update({split_key: m2m_list})
-                            else:
-                                values.update({split_key: [(5, 0, [])]})
-
-                        elif val == "add":
-                            m2m_list = []
-                            for m2m_id in vals.get(split_key, False)[0][2]:
-                                m2m_list.append((4, m2m_id))
-                            values.update({split_key: m2m_list})
-
+                values = self._prepare_write_values(vals)
                 if not values:
                     continue
-                target_records = TargetModel.browse(active_ids)
-                if write_record_by_record:
+                self._check_configured_fields(server_action, values)
+                if vals.get("write_record_by_record"):
                     for target_record in target_records:
-                        try:
-                            target_record.with_context(mass_edit=True).write(values)
-                        except (
-                            AccessDenied,
-                            AccessError,
-                            MissingError,
-                            UserError,
-                            ValidationError,
-                            IntegrityError,
-                        ) as oe:
-                            if isinstance(oe, IntegrityError):
-                                sql_error_msg_dict = models.convert_pgerror_constraint(
-                                    self.env[TargetModel._name],
-                                    False,
-                                    False,
-                                    oe,
-                                )
-                                sql_error_message = sql_error_msg_dict.get(
-                                    "message", ""
-                                )
-                                oe = Exception(sql_error_message)
-                            raise UserError(
-                                _(
-                                    'Failed to process the %(model_name)s  "%(name)s" '
-                                    "[id: %(id)s]:\n\n%(ue)s",
-                                    model_name=server_action.model_id.name,
-                                    name=target_record.display_name,
-                                    id=target_record.id,
-                                    ue=str(oe),
-                                )
-                            ) from oe
+                        self._write_record(server_action, target_record, values)
                 else:
-                    target_records.with_context(mass_edit=True).write(values)
+                    target_records.write(values)
         return super().create([{}])
 
+    @api.model
+    def _check_configured_fields(self, server_action, values):
+        """Only the fields configured on the server action can be edited"""
+        allowed = set(server_action.mass_edit_line_ids.field_id.mapped("name"))
+        forbidden = sorted(values.keys() - allowed)
+        if forbidden:
+            raise UserError(
+                self.env._(
+                    "These fields can't be edited with the action %(action)s: "
+                    "%(fields)s",
+                    action=server_action.name,
+                    fields=", ".join(forbidden),
+                )
+            )
+
+    @api.model
+    def _write_record(self, server_action, record, values):
+        """Write on a single record, naming it in the error message if any"""
+        try:
+            with self.env.cr.savepoint():
+                record.write(values)
+        except (UserError, IntegrityError) as error:
+            message = (
+                record._sql_error_to_message(error)
+                if isinstance(error, IntegrityError)
+                else str(error)
+            )
+            raise UserError(
+                self.env._(
+                    'Failed to process the %(model_name)s  "%(name)s" '
+                    "[id: %(id)s]:\n\n%(ue)s",
+                    model_name=server_action.model_id.name,
+                    name=record.display_name,
+                    id=record.id,
+                    ue=message,
+                )
+            ) from error
+
     def _prepare_create_values(self, vals_list):
+        """Override the ORM, which would add the default values of the dynamic
+        fields. The wizard is always created empty.
+        """
         return vals_list
 
     def read(self, fields=None, load="_classic_read"):
-        """Without this call, dynamic fields build by fields_view_get()
-        generate a log warning, i.e.:
-        odoo.models:mass.editing.wizard.read() with unknown field 'myfield'
-        odoo.models:mass.editing.wizard.read()
-            with unknown field 'selection__myfield'
-        """
-        real_fields = fields
-        if fields:
-            # We remove fields which are not in _fields
-            real_fields = [x for x in fields if x in self._fields]
-        result = super().read(real_fields, load=load)
-        # adding fields to result
-        [result[0].update({x: False}) for x in fields if x not in real_fields]
+        """Add the dynamic fields, unknown by the ORM, to the result"""
+        fields = fields or list(self._fields)
+        real_fields = [name for name in fields if name in self._fields]
+        result = super().read(real_fields or ["id"], load=load)
+        target_fields = self._get_mass_edit_action().mass_edit_line_ids.field_id
+        empty_values = {
+            field.name: self._get_empty_value(field) for field in target_fields
+        }
+        for vals in result:
+            for name in fields:
+                vals.setdefault(name, empty_values.get(name, False))
         return result
 
     def button_apply(self):

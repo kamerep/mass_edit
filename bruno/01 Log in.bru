@@ -1,0 +1,34 @@
+meta {
+  name: Log in
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/web/session/authenticate
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "method": "call",
+    "params": {
+      "db": "{{database}}",
+      "login": "{{login}}",
+      "password": "{{password}}"
+    }
+  }
+}
+
+tests {
+  test("is logged in", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().result.uid).to.be.a("number");
+  });
+}
+
+docs {
+  Session used to read the contacts back. The webhooks themselves need no login.
+}

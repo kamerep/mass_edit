@@ -1,0 +1,29 @@
+meta {
+  name: Refuse an unknown webhook
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{base_url}}/web/hook/00000000-0000-0000-0000-000000000000
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ids": [{{partner_1}}, {{partner_2}}],
+    "values": {}
+  }
+}
+
+tests {
+  test("answers 404 error", function () {
+    expect(res.getStatus()).to.equal(404);
+    expect(res.getBody().status).to.equal("error");
+  });
+}
+
+docs {
+  The UUID in the URL is the only credential of a webhook.
+}

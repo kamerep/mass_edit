@@ -23,6 +23,7 @@ License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
     <record id="mass_editing_user_line_3" model="ir.actions.server.mass.edit.line">
         <field name="server_action_id" ref="mass_editing_user" />
         <field name="field_id" ref="base.field_res_users__category_id" />
+        <field name="widget_option">many2many_tags</field>
     </record>
     <record id="mass_editing_user_line_4" model="ir.actions.server.mass.edit.line">
         <field name="server_action_id" ref="mass_editing_user" />
@@ -40,10 +41,6 @@ License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
         <field name="server_action_id" ref="mass_editing_user" />
         <field name="field_id" ref="base.field_res_users__lang" />
     </record>
-    <record id="mass_editing_user_line_8" model="ir.actions.server.mass.edit.line">
-        <field name="server_action_id" ref="mass_editing_user" />
-        <field name="field_id" ref="base.field_res_users__title" />
-    </record>
     <record id="mass_editing_user_line_9" model="ir.actions.server.mass.edit.line">
         <field name="server_action_id" ref="mass_editing_user" />
         <field name="field_id" ref="base.field_res_users__company_type" />
@@ -58,18 +55,18 @@ License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
         <field name="field_id" ref="base.field_res_users__bank_ids" />
     </record>
 
-    <!-- Mass Edit Partner Title -->
-    <record id="mass_editing_partner_title" model="ir.actions.server">
+    <!-- Mass Edit Partner Industry -->
+    <record id="mass_editing_partner_industry" model="ir.actions.server">
         <field name="state">mass_edit</field>
         <field name="name">Mass Edit</field>
-        <field name="model_id" ref="base.model_res_partner_title" />
+        <field name="model_id" ref="base.model_res_partner_industry" />
     </record>
     <record
-        id="mass_editing_partner_title_line_1"
+        id="mass_editing_partner_industry_line_1"
         model="ir.actions.server.mass.edit.line"
     >
-        <field name="server_action_id" ref="mass_editing_partner_title" />
-        <field name="field_id" ref="base.field_res_partner_title__shortcut" />
+        <field name="server_action_id" ref="mass_editing_partner_industry" />
+        <field name="field_id" ref="base.field_res_partner_industry__full_name" />
     </record>
 
     <!-- Mass Edit Partner -->
@@ -93,7 +90,7 @@ License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
     <!-- Add context actions -->
     <function model="ir.actions.server" name="create_action">
         <value
-            eval="[ref('mass_editing_user'), ref('mass_editing_partner_title'), ref('mass_editing_partner')]"
+            eval="[ref('mass_editing_user'), ref('mass_editing_partner_industry'), ref('mass_editing_partner')]"
         />
     </function>
 </odoo>

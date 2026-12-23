@@ -46,10 +46,44 @@ class IrActionsServer(models.Model):
                 record.mass_edit_line_ids.mapped("apply_domain")
             )
 
+    @api.model
+    def _warning_depends(self):
+        return super()._warning_depends() + ["usage"]
+
+    def _get_warning_messages(self):
+        """Mass edit actions open a wizard, which nobody sees in the background"""
+        warnings = super()._get_warning_messages()
+        if self.state == "mass_edit" and self.usage != "ir_actions_server":
+            warnings.append(
+                self.env._(
+                    "Mass edit actions open a wizard, so automation rules, webhooks "
+                    "and scheduled actions can't run them directly. Use an "
+                    "'Execute Code' action that creates the wizard instead."
+                )
+            )
+        return warnings
+
+    def _get_mass_edit_view_ref(self):
+        """Return the context value identifying the wizard view of this action.
+
+        The web client only sends the `lang` and `*_view_ref` context keys when
+        loading views, and caches the result. The configuration timestamps are
+        part of the value so that editing the action invalidates that cache.
+        """
+        self.ensure_one()
+        lines = self.mass_edit_line_ids
+        versions = [f"{line.id}-{line.write_date.timestamp()}" for line in lines]
+        return ",".join([str(self.id), *versions])
+
     def _run_action_mass_edit_multi(self, eval_context=None):
-        """Show report label wizard"""
+        """Open the mass editing wizard"""
         context = dict(self.env.context)
-        context.update({"server_action_id": self.id})
+        context.update(
+            {
+                "server_action_id": self.id,
+                "mass_edit_view_ref": self._get_mass_edit_view_ref(),
+            }
+        )
         return {
             "name": self.name,
             "type": "ir.actions.act_window",

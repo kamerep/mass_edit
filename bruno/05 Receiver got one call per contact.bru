@@ -1,0 +1,25 @@
+meta {
+  name: Receiver got one call per contact
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{receiver_url}}/calls
+  body: none
+  auth: none
+}
+
+tests {
+  test("one call per contact", function () {
+    const calls = res.getBody();
+    const ids = calls.map((call) => call._id).sort((a, b) => a - b);
+    const expected = [bru.getEnvVar("partner_1"), bru.getEnvVar("partner_2")];
+    expect(ids).to.eql(expected.map(Number).sort((a, b) => a - b));
+    calls.forEach((call) => expect(call.email).to.equal("bruno@example.com"));
+  });
+}
+
+docs {
+  Outgoing webhook: the mass edit triggers the rule watching the email.
+}

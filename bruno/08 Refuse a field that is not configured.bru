@@ -1,0 +1,34 @@
+meta {
+  name: Refuse a field that is not configured
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{base_url}}/web/hook/{{hook_id}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ids": [{{partner_1}}, {{partner_2}}],
+    "values": {
+      "selection__comment": "set",
+      "comment": "injected",
+      "selection__email": "set",
+      "email": "injected@example.com"
+    }
+  }
+}
+
+tests {
+  test("answers 500 error", function () {
+    expect(res.getStatus()).to.equal(500);
+    expect(res.getBody().status).to.equal("error");
+  });
+}
+
+docs {
+  The comment is not one of the lines of the action: nothing may be written.
+}

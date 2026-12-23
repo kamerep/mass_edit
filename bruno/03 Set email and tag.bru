@@ -1,0 +1,36 @@
+meta {
+  name: Set email and tag
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{base_url}}/web/hook/{{hook_id}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ids": [{{partner_1}}, {{partner_2}}],
+    "values": {
+      "selection__email": "set",
+      "email": "bruno@example.com",
+      "selection__phone": "ignore",
+      "phone": "ignored",
+      "selection__category_id": "add",
+      "category_id": [[4, {{tag_id}}]]
+    }
+  }
+}
+
+tests {
+  test("answers 200 ok", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("ok");
+  });
+}
+
+docs {
+  Incoming webhook: runs the mass edit wizard on both contacts.
+}

@@ -4,8 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 16.0\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-23 12:45+0000\n"
+"PO-Revision-Date: 2026-12-23 12:45+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -22,16 +24,8 @@ msgid ""
 msgstr ""
 
 #. module: server_action_mass_edit
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server__state
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_cron__state
-msgid "Action To Do"
-msgstr ""
-
-#. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "Add"
 msgstr ""
 
@@ -81,6 +75,7 @@ msgid "Created on"
 msgstr ""
 
 #. module: server_action_mass_edit
+#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server__display_name
 #: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server_mass_edit_line__display_name
 #: model:ir.model.fields,field_description:server_action_mass_edit.field_mass_editing_wizard__display_name
 msgid "Display Name"
@@ -89,16 +84,12 @@ msgstr ""
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "Don't touch"
 msgstr ""
 
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid ""
 "Failed to process the %(model_name)s  \"%(name)s\" [id: %(id)s]:\n"
 "\n"
@@ -116,6 +107,7 @@ msgid "Fields"
 msgstr ""
 
 #. module: server_action_mass_edit
+#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server__id
 #: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server_mass_edit_line__id
 #: model:ir.model.fields,field_description:server_action_mass_edit.field_mass_editing_wizard__id
 msgid "ID"
@@ -125,12 +117,6 @@ msgstr ""
 #: model:ir.model.fields,help:server_action_mass_edit.field_ir_actions_server__mass_edit_message
 #: model:ir.model.fields,help:server_action_mass_edit.field_ir_cron__mass_edit_message
 msgid "If set, this message will be displayed in the wizard."
-msgstr ""
-
-#. module: server_action_mass_edit
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server_mass_edit_line____last_update
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_mass_editing_wizard____last_update
-msgid "Last Modified on"
 msgstr ""
 
 #. module: server_action_mass_edit
@@ -147,7 +133,7 @@ msgstr ""
 
 #. module: server_action_mass_edit
 #: model:ir.actions.server,name:server_action_mass_edit.mass_editing_partner
-#: model:ir.actions.server,name:server_action_mass_edit.mass_editing_partner_title
+#: model:ir.actions.server,name:server_action_mass_edit.mass_editing_partner_industry
 #: model:ir.actions.server,name:server_action_mass_edit.mass_editing_user
 msgid "Mass Edit"
 msgstr ""
@@ -165,8 +151,16 @@ msgstr ""
 
 #. module: server_action_mass_edit
 #. odoo-python
+#: code:addons/server_action_mass_edit/models/ir_actions_server.py:0
+msgid ""
+"Mass edit actions open a wizard, so automation rules, webhooks and scheduled"
+" actions can't run them directly. Use an 'Execute Code' action that creates "
+"the wizard instead."
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
 #: code:addons/server_action_mass_edit/models/ir_actions_server_mass_edit_line.py:0
-#, python-format
 msgid "Mass edit fields should belong to the server action model."
 msgstr ""
 
@@ -191,7 +185,6 @@ msgstr ""
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "None of the %(amount)d record(s) you have selected can be processed."
 msgstr ""
 
@@ -211,21 +204,9 @@ msgid "Operation Description Warning"
 msgstr ""
 
 #. module: server_action_mass_edit
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_mass_editing_wizard__remaining_item_qty
-msgid "Remaining Item Qty"
-msgstr ""
-
-#. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "Remove"
-msgstr ""
-
-#. module: server_action_mass_edit
-#: model:ir.model.fields,field_description:server_action_mass_edit.field_mass_editing_wizard__selected_item_qty
-msgid "Selected Item Qty"
 msgstr ""
 
 #. module: server_action_mass_edit
@@ -247,17 +228,19 @@ msgstr ""
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "Set"
 msgstr ""
 
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid "The treatment will be processed on the %(amount)d selected record(s)."
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "These fields can't be edited with the action %(action)s: %(fields)s"
 msgstr ""
 
 #. module: server_action_mass_edit
@@ -269,18 +252,24 @@ msgid ""
 msgstr ""
 
 #. module: server_action_mass_edit
+#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_actions_server__state
+#: model:ir.model.fields,field_description:server_action_mass_edit.field_ir_cron__state
+msgid "Type"
+msgstr ""
+
+#. module: server_action_mass_edit
 #: model:ir.model.fields,help:server_action_mass_edit.field_ir_actions_server__state
 #: model:ir.model.fields,help:server_action_mass_edit.field_ir_cron__state
 msgid ""
 "Type of server action. The following values are available:\n"
-"- 'Execute Python Code': a block of python code that will be executed\n"
-"- 'Create a new Record': create a new record with new values\n"
 "- 'Update a Record': update the values of a record\n"
-"- 'Execute several actions': define an action that triggers several other server actions\n"
+"- 'Create Activity': create an activity (Discuss)\n"
 "- 'Send Email': post a message, a note or send an email (Discuss)\n"
-"- 'Add Followers': add followers to a record (Discuss)\n"
-"- 'Create Next Activity': create an activity (Discuss)\n"
-"- 'Send SMS Text Message': send SMS, log them on documents (SMS)"
+"- 'Send SMS': send SMS, log them on documents (SMS)- 'Add/Remove Followers': add or remove followers to a record (Discuss)\n"
+"- 'Create Record': create a new record with new values\n"
+"- 'Execute Code': a block of Python code that will be executed\n"
+"- 'Send Webhook Notification': send a POST request to an external system, also known as a Webhook\n"
+"- 'Multi Actions': define an action that triggers several other server actions\n"
 msgstr ""
 
 #. module: server_action_mass_edit
@@ -301,8 +290,43 @@ msgstr ""
 #. module: server_action_mass_edit
 #. odoo-python
 #: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
-#, python-format
 msgid ""
 "You have selected %(origin_amount)d record(s) that can not be processed.\n"
 "Only %(amount)d record(s) will be processed."
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "add"
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "add_o2m"
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "remove"
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "remove_m2m"
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "set"
+msgstr ""
+
+#. module: server_action_mass_edit
+#. odoo-python
+#: code:addons/server_action_mass_edit/wizard/mass_editing_wizard.py:0
+msgid "set_o2m"
 msgstr ""

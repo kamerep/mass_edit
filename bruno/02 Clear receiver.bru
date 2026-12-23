@@ -1,0 +1,22 @@
+meta {
+  name: Clear receiver
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{receiver_url}}/calls
+  body: none
+  auth: none
+}
+
+tests {
+  test("is empty", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody()).to.have.lengthOf(0);
+  });
+}
+
+docs {
+  Forget the calls received so far.
+}

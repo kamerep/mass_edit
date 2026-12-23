@@ -1,0 +1,31 @@
+meta {
+  name: Remove phone
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{base_url}}/web/hook/{{hook_id}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "ids": [{{partner_1}}, {{partner_2}}],
+    "values": {
+      "selection__phone": "remove"
+    }
+  }
+}
+
+tests {
+  test("answers 200 ok", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("ok");
+  });
+}
+
+docs {
+  The remove operation empties the field.
+}

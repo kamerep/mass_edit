@@ -1,0 +1,39 @@
+meta {
+  name: Phone is removed
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{base_url}}/web/dataset/call_kw/res.partner/read
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "method": "call",
+    "params": {
+      "model": "res.partner",
+      "method": "read",
+      "args": [[{{partner_1}}, {{partner_2}}], ["email", "phone", "comment", "category_id"]],
+      "kwargs": {}
+    }
+  }
+}
+
+tests {
+  test("phone is removed", function () {
+    const contacts = res.getBody().result;
+    expect(contacts).to.have.lengthOf(2);
+    contacts.forEach(function (contact) {
+      expect(contact.phone).to.equal(false);
+      expect(contact.email).to.equal("bruno@example.com");
+    });
+  });
+}
+
+docs {
+  Only the phone has changed.
+}
